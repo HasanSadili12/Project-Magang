@@ -1,5 +1,5 @@
-// KODING PENGETESAN HASAN SADILI
-#define BLYNK_TEMPLATE_ID    "TMPL61I3wXU-g"
+// KODING PENGETESAN HASAN SADILI 
+#define BLYNK_TEMPLATE_ID     "TMPL61I3wXU-g"
 #define BLYNK_TEMPLATE_NAME "Monitoring Gudang Oli"
 #define BLYNK_AUTH_TOKEN    "oX9GxmH9Lp77h-4vmvftsJlbkRTfMedt"
 
@@ -22,14 +22,14 @@ const char* googleWebAppUrl = "https://script.google.com/macros/s/AKfycbyZiNqzBg
 const char* ssidGudang = "Meiwa Mesh"; 
 const char* passGudang = "&m31WA$ip"; 
 
-#define SS_PIN       5
-#define RST_PIN      4   
+#define SS_PIN        5
+#define RST_PIN       4   
 MFRC522 mfrc522(SS_PIN, RST_PIN);
 
-#define PIN_SENSOR   34 
-#define LED_HIJAU    25 
-#define LED_MERAH    26 
-#define PIN_BUZZER   27 
+#define PIN_SENSOR    34 
+#define LED_HIJAU     25 
+#define LED_MERAH     26 
+#define PIN_BUZZER    27 
 
 // Nilai ADC Hasil Kalibrasi Aktual
 const int ADC_KOSONG  = 430;   
@@ -38,6 +38,7 @@ const int ADC_PENUH   = 2882;
 const float TINGGI_MAKS = 90.0;     
 const float KAPASITAS_MAKS = 200.0; 
 
+// IP Statis Pabrik 
 IPAddress local_IP(192, 168, 0, 69);   
 IPAddress gateway(192, 168, 1, 254);   
 IPAddress subnet(255, 255, 252, 0);    
@@ -45,13 +46,17 @@ IPAddress primaryDNS(192, 168, 1, 1);
 IPAddress secondaryDNS(8, 8, 8, 8);    
 
 unsigned long waktuTerakhirBacaSensor = 0;
-const unsigned long INTERVAL_BACA_SENSOR = 1000; // Dipersingkat ke 1 detik agar responsif
+const unsigned long INTERVAL_BACA_SENSOR = 1000; // 1 Detik
 
 unsigned long waktuTerakhirLogJam = 0;
-const unsigned long INTERVAL_LOG_GOOGLE = 3600000; 
+const unsigned long INTERVAL_LOG_GOOGLE = 3600000; // 1 Jam
 
 unsigned long waktuTerakhirCobaKonekWiFi = 0;
-const unsigned long INTERVAL_COBA_WIFI = 15000; 
+const unsigned long INTERVAL_COBA_WIFI = 30000; // 30 Detik
+
+// Auto-Refresh RFID setiap 45 detik saat standby untuk mencegah RC522 hang
+unsigned long waktuTerakhirResetRfid = 0;
+const unsigned long INTERVAL_RESET_RFID = 45000;
 
 // ====================================================================
 // TIMER KHUSUS HEMAT KUOTA BLYNK GRATIS (30 MENIT)
@@ -111,9 +116,10 @@ void kirimDataKeGoogleSheet(float volume, float persen, String namaOp, String st
   if (WiFi.status() == WL_CONNECTED) {
     WiFiClientSecure client; 
     client.setInsecure();    
-    client.setTimeout(10000); 
+    client.setTimeout(8000); 
     
     HTTPClient http;
+    http.setConnectTimeout(8000);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     
     String safeNamaOp = urlEncode(namaOp);
@@ -132,41 +138,36 @@ void kirimDataKeGoogleSheet(float volume, float persen, String namaOp, String st
       Serial.println(httpResponseCode); 
       http.end();
     }
+    // Re-init RFID setelah lonjakan TX Wi-Fi saat mengirim HTTP
+    mfrc522.PCD_Init();
   }
 }
 
 void sendSensorData() {
-  // Pembacaan ADC dengan Sampling Rata-Rata Stabil
   long totalADC = 0;
   for (int i = 0; i < 64; i++) {
     totalADC += analogRead(PIN_SENSOR);
-    delayMicroseconds(100); // Waktu yang cukup untuk stabilisasi ADC ESP32
+    delayMicroseconds(100);
   }
   float rataADC = totalADC / 64.0;
 
-  // Konversi ADC ke Tinggi (Linier Interpolasi)
   float tinggiMinyak = (rataADC - ADC_KOSONG) * TINGGI_MAKS / (float)(ADC_PENUH - ADC_KOSONG);
   if (tinggiMinyak < 0.0) tinggiMinyak = 0.0;
   if (tinggiMinyak > TINGGI_MAKS) tinggiMinyak = TINGGI_MAKS;
 
-  // Perhitungan Volume Baku
   float volumeLiterFloat = (tinggiMinyak / TINGGI_MAKS) * KAPASITAS_MAKS;
 
-  // SYSTEM BYPASS FILTER SAAT RESTART BIAR REAKSI INSTAN
   if (volumeFilterLama < 0) {
     volumeFilterLama = volumeLiterFloat; 
-    Serial.println("[🚀 RESTART SUCCESS] Mengunci nilai awal riil dari sensor.");
+    Serial.println("[RESTART SUCCESS] Mengunci nilai awal riil dari sensor.");
   }
   
-  // FILTER ADAPTIF: Saat Sesi Aktif Ambil Oli, Filter Dibuat Lebih Cepat Respon (0.35)
-  // Saat Standby, Filter Dibuat Lebih Halus (0.08)
   float alfa = sesiAktif ? 0.35 : 0.08;
   volumeLiterFloat = (volumeFilterLama * (1.0 - alfa)) + (volumeLiterFloat * alfa);
   volumeFilterLama = volumeLiterFloat;
 
   float persentase = (volumeLiterFloat / KAPASITAS_MAKS) * 100.0;
 
-  // Pembatasan Batas Atas & Bawah
   if (volumeLiterFloat >= 196.0) {
     volumeLiterFloat = 200.0;
     persentase = 100.0;
@@ -176,11 +177,10 @@ void sendSensorData() {
     persentase = 0.0;
   }
 
-  // Display Ke LCD
   lcd.setCursor(0, 1);
   lcd.print("   Volume : "); lcd.print(volumeLiterFloat, 1); lcd.print(" Ltr   ");
   lcd.setCursor(0, 2);
-  lcd.print("Persen : "); lcd.print(persentase, 1); lcd.print(" %        ");
+  lcd.print("Persen : "); lcd.print(persentase, 1); lcd.print(" %         ");
 
   if (!sesiAktif) {
     lcd.setCursor(0, 3);
@@ -190,14 +190,13 @@ void sendSensorData() {
       lcd.print("TAP KARTU (OFFLINE) ");
     }
     
-    // KONTROL LED & BUZZER KRITIS (BUNYI SETIAP 30 MENIT)
     if (persentase <= 50.0) {
       digitalWrite(LED_HIJAU, LOW);
       digitalWrite(LED_MERAH, HIGH);
 
       if (millis() - waktuTerakhirBuzzerKritis >= INTERVAL_BUZZER_KRITIS || waktuTerakhirBuzzerKritis == 0) { 
         digitalWrite(PIN_BUZZER, HIGH);
-        delay(1000); 
+        delay(500); 
         digitalWrite(PIN_BUZZER, LOW);
         waktuTerakhirBuzzerKritis = millis();
       }
@@ -208,7 +207,6 @@ void sendSensorData() {
       waktuTerakhirBuzzerKritis = 0; 
     }
 
-    // KIRIM BLYNK BERKALA (PER 30 MENIT)
     if (WiFi.status() == WL_CONNECTED && Blynk.connected()) {
       if (millis() - waktuTerakhirKirimBlynk >= INTERVAL_LOG_BLYNK || waktuTerakhirKirimBlynk == 0) {
         Blynk.virtualWrite(V1, volumeLiterFloat);
@@ -217,12 +215,11 @@ void sendSensorData() {
       }
     }
 
-    // DELAY FILTER ANTI ALARM PALSU 0% SELAMA 10 DETIK
     if (persentase <= 0.0) {
       if (!statusTerdeteksi0) {
         waktuMulaiDrop0 = millis(); 
         statusTerdeteksi0 = true;
-        Serial.println("[⚠️ WARNING] Terbaca 0%, validasi filter 10 detik berjalan...");
+        Serial.println("[WARNING] Terbaca 0%, validasi filter 10 detik berjalan...");
       } else {
         if (millis() - waktuMulaiDrop0 >= DURASI_VALIDASI_0) {
           if (millis() - waktuTerakhirLogJam >= INTERVAL_LOG_GOOGLE || waktuTerakhirLogJam == 0) {
@@ -233,7 +230,7 @@ void sendSensorData() {
       }
     } else {
       if (statusTerdeteksi0) {
-        Serial.println("[✅ FILTERED] Nilai kembali normal. Alarm palsu digagalkan!");
+        Serial.println("[FILTERED] Nilai kembali normal. Alarm palsu digagalkan!");
         statusTerdeteksi0 = false;
       }
       
@@ -247,15 +244,10 @@ void sendSensorData() {
     lcd.setCursor(0, 3);
     lcd.print(namaOperatorAktif.substring(0, 10) + " AMBIL OLI");
 
-    // Tetap update Blynk secara real-time saat sesi transaksi aktif
     if (WiFi.status() == WL_CONNECTED && Blynk.connected()) {
       Blynk.virtualWrite(V1, volumeLiterFloat);
     }
 
-    float jumlahDiambil = volumeAwalSesi - volumeLiterFloat;
-    if (jumlahDiambil < 0) jumlahDiambil = 0;
-
-    // Pengecekan Timeout Sesi (Selesai Pengambilan Oli)
     if (millis() - waktuSesiMulai > TIMEOUT_SESI) {
       sesiAktif = false;
       
@@ -278,17 +270,24 @@ void sendSensorData() {
       
       lcd.setCursor(0, 3);
       lcd.print("SESI DIKUNCI KEMBALI");
-      digitalWrite(PIN_BUZZER, HIGH); delay(500); digitalWrite(PIN_BUZZER, LOW);
-      delay(1500);
+      digitalWrite(PIN_BUZZER, HIGH); delay(300); digitalWrite(PIN_BUZZER, LOW);
+      delay(1000);
       lcd.clear();
       lcd.setCursor(0, 0);
       lcd.print("MONITOR OLI SLIDE 68");
+      
+      mfrc522.PCD_Init();
     }
   }
 }
 
 void cekRfidCard() {
   if (!sesiAktif) {
+    if (millis() - waktuTerakhirResetRfid >= INTERVAL_RESET_RFID) {
+      mfrc522.PCD_Init();
+      waktuTerakhirResetRfid = millis();
+    }
+
     if (mfrc522.PICC_IsNewCardPresent() && mfrc522.PICC_ReadCardSerial()) {
       String uidString = "";
       for (byte i = 0; i < mfrc522.uid.size; i++) {
@@ -307,8 +306,8 @@ void cekRfidCard() {
       } else {
         lcd.setCursor(0, 3);
         lcd.print("ID BARU: " + uidString.substring(0,11));
-        digitalWrite(PIN_BUZZER, HIGH); delay(500); digitalWrite(PIN_BUZZER, LOW);
-        delay(1000);
+        digitalWrite(PIN_BUZZER, HIGH); delay(300); digitalWrite(PIN_BUZZER, LOW);
+        delay(800);
       }
 
       if (sesiAktif) {
@@ -317,7 +316,9 @@ void cekRfidCard() {
         digitalWrite(PIN_BUZZER, HIGH); delay(80); digitalWrite(PIN_BUZZER, LOW); delay(80);
         digitalWrite(PIN_BUZZER, HIGH); delay(80); digitalWrite(PIN_BUZZER, LOW);
       }
+      
       mfrc522.PICC_HaltA();
+      mfrc522.PCD_StopCrypto1();
     }
   }
 }
@@ -328,9 +329,10 @@ void setup() {
 
   SPI.begin();          
   mfrc522.PCD_Init();   
+  mfrc522.PCD_SetAntennaGain(mfrc522.RxGain_max); 
   
   pinMode(PIN_SENSOR, INPUT);
-  analogSetPinAttenuation(PIN_SENSOR, ADC_11db); // Konfigurasi Attenuation ADC ESP32
+  analogSetPinAttenuation(PIN_SENSOR, ADC_11db);
   
   pinMode(LED_HIJAU, OUTPUT);
   pinMode(LED_MERAH, OUTPUT);
@@ -346,8 +348,9 @@ void setup() {
   if (!WiFi.config(local_IP, gateway, subnet, primaryDNS, secondaryDNS)) {
     Serial.println("STA Failed to configure");
   }
-  
+
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false); // Mencegah ESP32 tidur di jaringan Mesh pabrik
   WiFi.setAutoReconnect(true); 
   WiFi.begin(ssidGudang, passGudang);
   
@@ -366,10 +369,10 @@ void setup() {
 void loop() {
   if (WiFi.status() == WL_CONNECTED) {
     if (!statusOnlineLama) {
-      Blynk.connect();
+      Blynk.connect(3000); 
       statusOnlineLama = true;
     }
-    if (Blynk.connected()){
+    if (Blynk.connected()) {
       Blynk.run();
     }
   } 
@@ -378,6 +381,8 @@ void loop() {
       statusOnlineLama = false;
     }
     if (millis() - waktuTerakhirCobaKonekWiFi >= INTERVAL_COBA_WIFI) {
+      Serial.println("[WiFi] Mencoba menyambung ulang ke Meiwa Mesh...");
+      WiFi.disconnect();
       WiFi.begin(ssidGudang, passGudang); 
       waktuTerakhirCobaKonekWiFi = millis();
     }
@@ -385,7 +390,7 @@ void loop() {
 
   cekRfidCard();
 
-  if (millis() - waktuTerakhirBacaSensor >= INTERVAL_BACA_SENSOR || sesiAktif) {
+  if (millis() - waktuTerakhirBacaSensor >= INTERVAL_BACA_SENSOR) {
     sendSensorData();
     waktuTerakhirBacaSensor = millis();
   }
