@@ -1,7 +1,7 @@
 // KODING TERBARU HASAN OIL LEVEL GUDANG 
-#define BLYNK_TEMPLATE_ID   "TMPL61I3wXU-g"
+#define BLYNK_TEMPLATE_ID   ".................."
 #define BLYNK_TEMPLATE_NAME "Monitoring Gudang Oli"
-#define BLYNK_AUTH_TOKEN    "oX9GxmH9Lp77h-4vmvftsJlbkRTfMedt"
+#define BLYNK_AUTH_TOKEN    ".........................."
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
