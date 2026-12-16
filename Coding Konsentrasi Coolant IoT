@@ -7,9 +7,9 @@
  *******************************************************************/
 
 // --- IDENTITAS RESMI BLYNK IoT 2.0 ANDA ---
-#define BLYNK_TEMPLATE_ID   "TMPL6rBQDO_m8"
+#define BLYNK_TEMPLATE_ID   "................."
 #define BLYNK_TEMPLATE_NAME "Monitoring Konsentrasi Coolant Mesin CNC"
-#define BLYNK_AUTH_TOKEN    "arLzrDIqti9P6b-5nq_qs20tLjIaTht6"
+#define BLYNK_AUTH_TOKEN    "............................"
 
 #define BLYNK_PRINT Serial
 
