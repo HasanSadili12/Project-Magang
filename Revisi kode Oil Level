@@ -1,7 +1,7 @@
 // KODING PENGETESAN HASAN SADILI - REVISI TOTAL UTUH
-#define BLYNK_TEMPLATE_ID    "TMPL61I3wXU-g"
+#define BLYNK_TEMPLATE_ID    "............."
 #define BLYNK_TEMPLATE_NAME "Monitoring Gudang Oli"
-#define BLYNK_AUTH_TOKEN    "oX9GxmH9Lp77h-4vmvftsJlbkRTfMedt"
+#define BLYNK_AUTH_TOKEN    ".................."
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -20,7 +20,7 @@ const char* googleWebAppUrl = "https://script.google.com/macros/s/AKfycbyZiNqzBg
 // SETTING WI-FI PABRIK / MEJA KERJA
 // ====================================================================
 const char* ssidGudang = "Meiwa Mesh"; 
-const char* passGudang = "&m31WA$ip"; 
+const char* passGudang = "&............p"; 
 
 #define SS_PIN       5
 #define RST_PIN      4   
@@ -37,7 +37,7 @@ const int ADC_PENUH   = 2882;
 const float TINGGI_MAKS = 90.0;     
 const float KAPASITAS_MAKS = 200.0; 
 
-IPAddress local_IP(192, 168, 0, 69);   
+IPAddress local_IP(192, 168, 0, 09);   
 IPAddress gateway(192, 168, 1, 254);   
 IPAddress subnet(255, 255, 252, 0);    
 IPAddress primaryDNS(192, 168, 1, 1);  
