@@ -1,7 +1,7 @@
 // KODING PENGETESAN HASAN SADILI - REVISI TOTAL TEROPTIMASI
-#define BLYNK_TEMPLATE_ID   "TMPL61I3wXU-g"
+#define BLYNK_TEMPLATE_ID   ".............."
 #define BLYNK_TEMPLATE_NAME "Monitoring Gudang Oli"
-#define BLYNK_AUTH_TOKEN    "oX9GxmH9Lp77h-4vmvftsJlbkRTfMedt"
+#define BLYNK_AUTH_TOKEN    "o...................."
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -22,7 +22,7 @@ const char* googleWebAppUrl = "https://script.google.com/macros/s/AKfycbywRo1wCS
 // SETTING WI-FI PABRIK / MEJA KERJA
 // ====================================================================
 const char* ssidGudang = "Meiwa Mesh"; 
-const char* passGudang = "&m31WA$ip"; 
+const char* passGudang = ".........."; 
 
 // KONFIGURASI PIN RFID RC522 (SPI)
 #define SS_PIN       5
